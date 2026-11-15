@@ -2,29 +2,119 @@ name: Supabase Keep-Alive (Anti-Pausa)
 
 on:
   schedule:
-    # Executa a cada 3 dias às 05:00 UTC (garante que nunca atinja os 7 dias de inatividade)
-    - cron: '0 5 */3 * *'
+    # Roda 4x por dia (todo dia) para manter atividade diária contínua e evitar pausa por inatividade no plano Free
+    - cron: '17 2,8,14,20 * * *'
   workflow_dispatch: # Permite disparo manual com 1 clique no GitHub Actions
 
 jobs:
   keep-alive:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping de Atividade no Supabase
+      - name: Executar Keep-Alive real no Supabase (escrita + leitura)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SYNAP_API_SECRET: ${{ secrets.SYNAP_API_SECRET }}
+          API_BASE_URL: https://eden-ia.pages.dev
         run: |
-          URL="https://bbknyzepwnzxkusdooxd.supabase.co/rest/v1/synap_conversations?select=id&limit=1"
-          KEY="${{ secrets.SUPABASE_ANON_KEY }}"
-          if [ -z "$KEY" ]; then
-            KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJia255emVwd256eGt1c2Rvb3hkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4NDU0OTQsImV4cCI6MjEwODQyMTQ5NH0.1OJB4jkMjKfxoquIywBNikrd1-IYqGm-muR5yzOj8zw"
+          set -euo pipefail
+          BASE_URL="${SUPABASE_URL:-https://bbknyzepwnzxkusdooxd.supabase.co}"
+          BASE_URL="${BASE_URL%/}"
+          TS="$(date +%s)"
+          PINGED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          SUCCESS=0
+
+          do_http() {
+            local out_file="$1"
+            shift
+            local code
+            code=$(curl -sS -m 20 -o "$out_file" -w "%{http_code}" "$@" || true)
+            code="${code//[^0-9]/}"
+            printf '%s' "${code:-000}"
+          }
+
+          # 1) Caminho direto no Supabase quando SUPABASE_SERVICE_ROLE_KEY estiver configurado nos Secrets do GitHub
+          if [ -n "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "Executando keep-alive direto no Supabase com service_role (escrita + leitura)..."
+            NOW_MS=$((TS * 1000))
+            PAYLOAD="{\"id\":\"__keepalive__\",\"settings\":{\"source\":\"github-actions\",\"lastPingAt\":\"${PINGED_AT}\"},\"skills\":[],\"mcp_servers\":[],\"knowledge_facts\":[],\"updated_at\":${NOW_MS}}"
+
+            WRITE_CODE=$(do_http /tmp/sb_write.txt \
+              -X POST "${BASE_URL}/rest/v1/synap_user_state?on_conflict=id" \
+              -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "Prefer: resolution=merge-duplicates,return=minimal" \
+              -d "${PAYLOAD}")
+
+            echo "Escrita direta HTTP: ${WRITE_CODE}"
+
+            if [ "${WRITE_CODE}" = "200" ] || [ "${WRITE_CODE}" = "201" ] || [ "${WRITE_CODE}" = "204" ]; then
+              for TABLE_QUERY in \
+                "synap_user_state?id=eq.__keepalive__&select=id,updated_at&limit=1" \
+                "synap_conversations?select=id&limit=1" \
+                "synap_repositories?select=id&limit=1"; do
+                READ_CODE=$(do_http /dev/null \
+                  -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+                  -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+                  "${BASE_URL}/rest/v1/${TABLE_QUERY}")
+                echo "Leitura ${TABLE_QUERY%%?*} HTTP: ${READ_CODE}"
+                if [ "${READ_CODE}" != "200" ] && [ "${READ_CODE}" != "206" ]; then
+                  echo "ERRO: Falha na leitura direta (${TABLE_QUERY}): HTTP ${READ_CODE}"
+                  exit 1
+                fi
+              done
+              SUCCESS=1
+            else
+              echo "AVISO: Escrita direta falhou (HTTP ${WRITE_CODE}): $(head -c 300 /tmp/sb_write.txt 2>/dev/null || true)"
+            fi
           fi
-          
-          echo "Disparando requisição de atividade para o Supabase..."
-          RESPONSE=$(curl -s -w "\nHTTP_STATUS:%{http_code}" -H "apikey: $KEY" "$URL" || true)
-          HTTP_STATUS=$(echo "$RESPONSE" | tr -d '\r' | grep 'HTTP_STATUS:' | cut -d':' -f2)
-          echo "Resposta HTTP: $HTTP_STATUS"
-          
-          if [ "$HTTP_STATUS" = "200" ] || [ "$HTTP_STATUS" = "206" ] || [ "$HTTP_STATUS" = "204" ] || [ "$HTTP_STATUS" = "201" ]; then
-            echo "✅ Supabase ativo com sucesso! O contador de 7 dias foi resetado."
-          else
-            echo "ℹ️ Chamada efetuada (Status $HTTP_STATUS). Se o projeto estiver pausado, despause no painel do Supabase."
+
+          # 2) Caminho via backend de produção (Cloudflare Pages já possui SUPABASE_SERVICE_ROLE_KEY)
+          if [ "${SUCCESS}" -eq 0 ]; then
+            echo "Executando keep-alive via backend em producao (${API_BASE_URL})..."
+            AUTH_HEADER=()
+            if [ -n "${SYNAP_API_SECRET:-}" ]; then
+              AUTH_HEADER=(-H "x-api-key: ${SYNAP_API_SECRET}")
+            fi
+
+            KA_CODE=$(do_http /tmp/cf_keepalive.json \
+              -X POST "${API_BASE_URL}/api/db-state?action=keepalive&_ts=${TS}" \
+              ${AUTH_HEADER[@]+"${AUTH_HEADER[@]}"} \
+              -H "Content-Type: application/json" \
+              -d '{}')
+
+            echo "POST /api/db-state?action=keepalive HTTP: ${KA_CODE}"
+            head -c 400 /tmp/cf_keepalive.json 2>/dev/null || true
+            echo ""
+
+            if [ "${KA_CODE}" = "200" ] && grep -Eq '"ok":[[:space:]]*true' /tmp/cf_keepalive.json; then
+              SUCCESS=1
+            elif [ "${KA_CODE}" = "404" ] || [ "${KA_CODE}" = "405" ]; then
+              # Fallback automático enquanto o Cloudflare Pages ainda não foi reimplantado com action=keepalive
+              echo "Endpoint action=keepalive ainda nao publicado no Pages; usando rotas autenticadas existentes..."
+              for EP in \
+                "/api/db-state?action=get&_ts=${TS}" \
+                "/api/db-conversations?action=list&limit=1&_ts=${TS}"; do
+                EP_CODE=$(do_http /tmp/cf_ep.json \
+                  "${API_BASE_URL}${EP}" \
+                  ${AUTH_HEADER[@]+"${AUTH_HEADER[@]}"})
+                echo "GET ${EP%%\?*} HTTP: ${EP_CODE}"
+                if [ "${EP_CODE}" != "200" ] || ! grep -Eq '"ok":[[:space:]]*true' /tmp/cf_ep.json; then
+                  echo "ERRO: Falha no backend de producao (${EP}): HTTP ${EP_CODE} -> $(head -c 300 /tmp/cf_ep.json 2>/dev/null || true)"
+                  exit 1
+                fi
+              done
+              SUCCESS=1
+            else
+              echo "ERRO: Keep-alive falhou (HTTP ${KA_CODE}). Verifique se o projeto esta pausado no painel do Supabase!"
+              exit 1
+            fi
           fi
+
+          if [ "${SUCCESS}" -ne 1 ]; then
+            echo "ERRO: Keep-alive nao foi confirmado."
+            exit 1
+          fi
+
+          echo "Keep-alive confirmado com sucesso em ${PINGED_AT}!"

@@ -15,11 +15,86 @@ interface SupabaseUserStateRow {
   updated_at: number;
 }
 
+const KEEPALIVE_READ_PATHS = [
+  'synap_user_state?id=eq.__keepalive__&select=id,updated_at&limit=1',
+  'synap_conversations?select=id&limit=1',
+  'synap_repositories?select=id&limit=1',
+] as const;
+
 function getSupabaseCredentials(env: Env): { url: string; key: string } | null {
   const url = (env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const key = (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || '').trim();
   if (!url || !key) return null;
   return { url, key };
+}
+
+function jsonNoStore(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+/**
+ * Executa escrita de heartbeat e leituras leves nas 3 tabelas para gerar
+ * atividade real autenticada no PostgreSQL e impedir pausa por inatividade.
+ */
+async function handleKeepalive(
+  creds: { url: string; key: string },
+  headers: Record<string, string>
+): Promise<Response> {
+  const now = Date.now();
+  const payload: SupabaseUserStateRow = {
+    id: '__keepalive__',
+    settings: {
+      source: 'keepalive',
+      lastPingAt: new Date(now).toISOString(),
+    },
+    skills: [],
+    mcp_servers: [],
+    knowledge_facts: [],
+    updated_at: now,
+  };
+
+  const writeRes = await fetch(`${creds.url}/rest/v1/synap_user_state?on_conflict=id`, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!writeRes.ok) {
+    const errText = await writeRes.text();
+    return jsonNoStore(
+      { configured: true, ok: false, step: 'write_keepalive', error: errText },
+      writeRes.status >= 400 ? writeRes.status : 502
+    );
+  }
+
+  for (const tablePath of KEEPALIVE_READ_PATHS) {
+    const readRes = await fetch(`${creds.url}/rest/v1/${tablePath}`, { headers });
+    if (!readRes.ok) {
+      const errText = await readRes.text();
+      const tableName = tablePath.split('?')[0];
+      return jsonNoStore(
+        { configured: true, ok: false, step: `read_${tableName}`, error: errText },
+        readRes.status >= 400 ? readRes.status : 502
+      );
+    }
+  }
+
+  return jsonNoStore({
+    configured: true,
+    ok: true,
+    mode: 'read+write',
+    pingedAt: now,
+    checks: KEEPALIVE_READ_PATHS.length + 1,
+  });
 }
 
 export default async function handler(req: Request, envArg?: Env): Promise<Response> {
@@ -47,6 +122,11 @@ export default async function handler(req: Request, envArg?: Env): Promise<Respo
   };
 
   try {
+    // 0. KEEP-ALIVE ATIVO (ESCRITA + LEITURA AUTENTICADA)
+    if (action === 'keepalive' && (req.method === 'GET' || req.method === 'POST')) {
+      return await handleKeepalive(creds, headers);
+    }
+
     // 1. OBTER ESTADO COMPLETO DO USUÁRIO
     if (req.method === 'GET' && action === 'get') {
       const restUrl = `${creds.url}/rest/v1/synap_user_state?id=eq.default&limit=1`;

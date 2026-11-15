@@ -1,16 +1,16 @@
-# Graph Report - Synap  (2026-11-05)
+# Graph Report - Synap  (2026-11-14)
 
 ## Corpus Check
-- 1249 files · ~1,844,666 words
+- 1250 files · ~1,846,222 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 16699 nodes · 19013 edges · 1183 communities (1054 shown, 129 thin omitted)
+- 16705 nodes · 19022 edges · 1184 communities (1055 shown, 129 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 128 edges (avg confidence: 0.63)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1ac9a780`
+- Built from commit: `4cef6d1a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1162,9 +1162,10 @@
 - find-polluter.sh
 - test-academic.md
 - pwa-install-button.tsx
+- smart-prefill.ts
 
 ## God Nodes (most connected - your core abstractions)
-1. `Walkthrough: Revisão e Hardening (Arquitetura e Infraestrutura)` - 154 edges
+1. `Walkthrough: Revisão e Hardening (Arquitetura e Infraestrutura)` - 155 edges
 2. `AppContent()` - 105 edges
 3. `checkAuthAndRateLimit()` - 41 edges
 4. `main()` - 39 edges
@@ -1176,25 +1177,25 @@
 10. `BaseSchemaValidator` - 25 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `ConversationIndexItem` --references--> `ReasoningEffort`  [EXTRACTED]
-  api/db-conversations.ts → src/lib/types.ts
-- `ChatImage()` --references--> `react`  [EXTRACTED]
-  src/components/chat-message.tsx → package.json
 - `AppContent()` --indirect_call--> `query()`  [INFERRED]
   src/App.tsx → skills/video-generation/scripts/video.ts
 - `handler()` --calls--> `getEnv()`  [EXTRACTED]
   api/browser.ts → lib/server/env.ts
 - `handler()` --calls--> `checkAuthAndRateLimit()`  [EXTRACTED]
   api/browser.ts → lib/server/_security.ts
+- `handler()` --calls--> `getEnv()`  [EXTRACTED]
+  api/chat.ts → lib/server/env.ts
+- `handler()` --calls--> `checkAuthAndRateLimit()`  [EXTRACTED]
+  api/chat.ts → lib/server/_security.ts
 
 ## Import Cycles
 - 1-file cycle: `skills/get-fortune-analysis/lunar_python.py -> skills/get-fortune-analysis/lunar_python.py`
 
-## Communities (1183 total, 129 thin omitted)
+## Communities (1184 total, 129 thin omitted)
 
 ### Community 0 - "_security.ts"
-Cohesion: 0.09
-Nodes (45): config, handler(), config, ConversationIndexItem, conversationToRow(), getSupabaseCredentials(), handler(), rowToConversation() (+37 more)
+Cohesion: 0.11
+Nodes (33): config, handler(), config, extractErrorSnippet(), handler(), normalizeCloudflareStatus(), NormalizedDeploymentStatus, config (+25 more)
 
 ### Community 1 - "aminer_client.py"
 Cohesion: 0.07
@@ -1202,7 +1203,7 @@ Nodes (80): build_parser(), get_cost_summary(), main(), org_detail(), org_disamb
 
 ### Community 2 - "App.tsx"
 Cohesion: 0.03
-Nodes (114): ALL_CHAT_TOOLS, AppContent(), BROWSER_CONTROL_TOOL, CANVAS_PROTOTYPE_TOOL, CREATE_PROJECT_TOOL, DEFAULT_CHAT_TOOLS, DEVTOOLS_INSPECT_TOOL, DISPATCH_SUBAGENT_TOOL (+106 more)
+Nodes (111): ALL_CHAT_TOOLS, AppContent(), BROWSER_CONTROL_TOOL, CANVAS_PROTOTYPE_TOOL, CREATE_PROJECT_TOOL, DEFAULT_CHAT_TOOLS, DEVTOOLS_INSPECT_TOOL, DISPATCH_SUBAGENT_TOOL (+103 more)
 
 ### Community 3 - "QuizMasteryService"
 Cohesion: 0.11
@@ -1222,7 +1223,7 @@ Nodes (57): check_conversion(), check_docx(), check_pdf(), check_run_hint_style(
 
 ### Community 7 - "github.ts"
 Cohesion: 0.05
-Nodes (85): react, react, ChatSidebarProps, ProjectsPanel, SwipeableConversationItem(), DarkModeToggle(), DarkModeToggleProps, ExtensionsPanel() (+77 more)
+Nodes (53): ChatSidebar, ChatSidebarProps, ProjectsPanel, SwipeableConversationItem(), DarkModeToggle(), DarkModeToggleProps, DownloaderPanel(), DownloadResult (+45 more)
 
 ### Community 8 - "design_system.py"
 Cohesion: 0.06
@@ -1277,8 +1278,8 @@ Cohesion: 0.09
 Nodes (27): HTMLParser, _best_generic(), check_html(), check_pdf(), check_tex(), _contrast_ratio(), _extract_color(), _has_generic() (+19 more)
 
 ### Community 21 - "graphify-engine.ts"
-Cohesion: 0.08
-Nodes (35): ColorPalette, getNodePalette(), GraphModal(), GraphModalProps, Camera3DState, compute3DLayout(), deterministicHash(), findClosestProjectedNode() (+27 more)
+Cohesion: 0.12
+Nodes (25): ColorPalette, getNodePalette(), GraphModal(), GraphModalProps, Camera3DState, compute3DLayout(), deterministicHash(), findClosestProjectedNode() (+17 more)
 
 ### Community 22 - "run_loop"
 Cohesion: 0.11
@@ -1305,8 +1306,8 @@ Cohesion: 0.07
 Nodes (27): llm, podcast, tts, z-ai, dependencies, z-ai-web-dev-sdk, description, devDependencies (+19 more)
 
 ### Community 29 - "run_pipeline"
-Cohesion: 0.21
-Nodes (5): ErrorBoundaryProps, ErrorBoundaryState, GlobalErrorBoundary, isDynamicChunkError(), handleChunkError()
+Cohesion: 0.16
+Nodes (9): react, react, ChatImage(), ErrorBoundaryProps, ErrorBoundaryState, GlobalErrorBoundary, isDynamicChunkError(), lazyWithRetry() (+1 more)
 
 ### Community 30 - "compilerOptions"
 Cohesion: 0.07
@@ -1322,7 +1323,7 @@ Nodes (16): DocxXMLEditor, Add RSID and optionally enable track revisions and up
 
 ### Community 33 - "subagent-runner.ts"
 Cohesion: 0.09
-Nodes (38): TOOL_MODELS, ChatInput, ChatInputProps, ModelControls(), ModelControlsProps, extractImagesFromClipboardData(), ALLOWED_MODELS, CLOUDFLARE_MODELS (+30 more)
+Nodes (37): ConversationIndexItem, TOOL_MODELS, ChatInputProps, ModelControls(), ModelControlsProps, ALLOWED_MODELS, CLOUDFLARE_MODELS, isCloudflareModel() (+29 more)
 
 ### Community 34 - "generate_review.py"
 Cohesion: 0.15
@@ -1349,8 +1350,8 @@ Cohesion: 0.06
 Nodes (34): align_header(), apply_chart_colors(), apply_pie_colors(), border_header(), copy_style(), create_bar_chart(), create_line_chart(), create_pie_chart() (+26 more)
 
 ### Community 40 - "deployment-service.ts"
-Cohesion: 0.16
-Nodes (17): ChatHeader, ChatHeaderProps, DeploymentErrorCard(), DeploymentErrorCardProps, DeploymentLogModal(), DeploymentLogModalProps, DeploymentStatusBadge(), DeploymentStatusBadgeProps (+9 more)
+Cohesion: 0.13
+Nodes (19): ChatHeader, ChatHeaderProps, ClaudeLogoProps, EdenBonsaiLogo(), EdenBonsaiLogoProps, DeploymentErrorCard(), DeploymentErrorCardProps, DeploymentLogModal() (+11 more)
 
 ### Community 41 - "BaseSchemaValidator"
 Cohesion: 0.08
@@ -1377,8 +1378,8 @@ Cohesion: 0.15
 Nodes (19): _Palette, apply_palette(), detect_style(), get_palette(), _infer_from_scene(), list_available(), _make_palette(), _match_style_keywords() (+11 more)
 
 ### Community 47 - "._setup_tracking"
-Cohesion: 0.07
-Nodes (27): Document, _generate_hex_id(), Add people.xml relationship to document.xml.rels if not already present., Add a single comment to comments.xml., Add a single comment to commentsExtended.xml., Add a single comment to commentsIds.xml., Add a single comment to commentsExtensible.xml., Generate XML for comment range start. (+19 more)
+Cohesion: 0.12
+Nodes (13): Document, Add people.xml relationship to document.xml.rels if not already present., Check if a relationship with given target exists., Check if an override with given part name exists., Ensure word/_rels/document.xml.rels has comment relationships., Ensure [Content_Types].xml has comment content types., Manages comments in unpacked Word documents., Clean up temporary directory on deletion. (+5 more)
 
 ### Community 48 - "convert_latex"
 Cohesion: 0.12
@@ -1389,8 +1390,8 @@ Cohesion: 0.18
 Nodes (15): main(), main(), build_extraction_prompt(), _parse_docx(), parse_file(), _parse_pdf(), _parse_ppt(), _parse_pptx() (+7 more)
 
 ### Community 50 - "settings-modal.tsx"
-Cohesion: 0.10
-Nodes (33): CanvasPrototypeCard(), CanvasPrototypeCardProps, ChatImage(), ChatMessage, ChatMessageProps, CodeBlock(), CodeBlockProps, OpenCutModal() (+25 more)
+Cohesion: 0.07
+Nodes (46): SupabaseConversationRow, CanvasPrototypeCard(), CanvasPrototypeCardProps, ChatMessage, ChatMessageProps, SwipeableConversationItemProps, CodeBlock(), CodeBlockProps (+38 more)
 
 ### Community 51 - "dependencies"
 Cohesion: 0.06
@@ -1422,15 +1423,15 @@ Nodes (7): Generate detailed word-level differences using git word diff., Valida
 
 ### Community 58 - "._validate_single_file_xsd"
 Cohesion: 0.01
-Nodes (147): 100. Inicialização e Mapeamento Completo com Graphify, 101. Upgrades de Elite dos Agentes Éden: `patch_file`, Memória Contínua e Superpoderes Multi-Agente, 102. Modo Plano Obrigatório (Hard-Gate de Escrita + Botão Aprovar e Executar Plano), 103. Auditoria Arquitetural e Correção de 5 Bugs Críticos e Médios, 104. Correção do Travamento Infinito em "Pensando…" e Auto-Continuação Inteligente, 105. Aceleração de Conexão e Redução de Time-To-First-Token (TTFT) com a NVIDIA NIM, 106. Higienização do Live Preview (Import Map e Exclusão de Testes/Linters), 107. Superpoderes de Scraping, `curl`, `ffprobe` e Ponte de Rede Python no Éden (+139 more)
+Nodes (148): 100. Inicialização e Mapeamento Completo com Graphify, 101. Upgrades de Elite dos Agentes Éden: `patch_file`, Memória Contínua e Superpoderes Multi-Agente, 102. Modo Plano Obrigatório (Hard-Gate de Escrita + Botão Aprovar e Executar Plano), 103. Auditoria Arquitetural e Correção de 5 Bugs Críticos e Médios, 104. Correção do Travamento Infinito em "Pensando…" e Auto-Continuação Inteligente, 105. Aceleração de Conexão e Redução de Time-To-First-Token (TTFT) com a NVIDIA NIM, 106. Higienização do Live Preview (Import Map e Exclusão de Testes/Linters), 107. Superpoderes de Scraping, `curl`, `ffprobe` e Ponte de Rede Python no Éden (+140 more)
 
 ### Community 59 - "migrate-theme.mjs"
 Cohesion: 0.20
 Nodes (14): BG, dark, FG, hexToRgb(), hslToHex(), light, lightValue(), names (+6 more)
 
 ### Community 60 - ".__init__"
-Cohesion: 0.15
-Nodes (10): _condense_xml(), _generate_rsid(), _pack_document(), Initialize with required RSID and optional author.          Args:, Strip unnecessary whitespace from XML, preserving text content., Generate random 8-character hex RSID., Initialize with path to unpacked Word document directory.         Automatically, Pack an unpacked directory back into a .docx file. (+2 more)
+Cohesion: 0.12
+Nodes (12): _condense_xml(), _generate_rsid(), _pack_document(), Initialize with required RSID and optional author.          Args:, Check if an author already exists in people.xml., Add author to people.xml (called during initialization)., Strip unnecessary whitespace from XML, preserving text content., Generate random 8-character hex RSID. (+4 more)
 
 ### Community 61 - "StreamingSpeechQueue"
 Cohesion: 0.25
@@ -1673,8 +1674,8 @@ Cohesion: 0.04
 Nodes (47): 1. Visual Theme & Atmosphere, 2. Color Palette & Roles, 3. Typography Rules, 4. Component Stylings, 5. Layout Principles, 6. Depth & Elevation, 7. Do's and Don'ts, 8. Responsive Behavior (+39 more)
 
 ### Community 124 - "vercel.json"
-Cohesion: 0.08
-Nodes (48): FileAttachmentPreviews(), FileAttachmentPreviewsProps, applyFilePatches(), countOccurrences(), EffectiveFileResolution, normalizePatchArgs(), PatchBlock, PatchResult (+40 more)
+Cohesion: 0.07
+Nodes (53): ChatInput, FileAttachmentPreviews(), FileAttachmentPreviewsProps, extractImagesFromClipboardData(), applyFilePatches(), countOccurrences(), EffectiveFileResolution, normalizePatchArgs() (+45 more)
 
 ### Community 125 - "magazine-bg-webgl.js"
 Cohesion: 0.83
@@ -1721,8 +1722,8 @@ Cohesion: 0.04
 Nodes (45): 10. Composition / Writing Area, 1. Page Setup & Framework, 2. Seal Line & Student Information Area, 3. Paper Header & Title Area, 4. Content Layout Rules, 5. Font & Paragraph Standards, 6. Multiple Choice Layout, 7. Fill-in-the-Blank Layout (+37 more)
 
 ### Community 148 - "dotenv"
-Cohesion: 0.16
-Nodes (20): add_toc_placeholders(), _detect_toc_styles(), _ensure_hyperlink_style(), _ensure_toc_styles(), _extract_headings_from_docx(), _fix_fld_char_structure(), _fix_heading_outline_levels(), _fix_update_fields() (+12 more)
+Cohesion: 0.18
+Nodes (18): add_toc_placeholders(), _detect_toc_styles(), _ensure_hyperlink_style(), _ensure_toc_styles(), _extract_headings_from_docx(), _fix_fld_char_structure(), _fix_heading_outline_levels(), _fix_update_fields() (+10 more)
 
 ### Community 149 - "exceljs"
 Cohesion: 0.04
@@ -1737,8 +1738,8 @@ Cohesion: 0.05
 Nodes (43): 1. Visual Theme & Atmosphere, 2. Color Palette & Roles, 3. Typography Rules, 4. Component Stylings, 5. Layout Principles, 6. Depth & Elevation, 7. Do's and Don'ts, 8. Responsive Behavior (+35 more)
 
 ### Community 153 - "remote-gate.ts"
-Cohesion: 0.11
-Nodes (27): SwipeableConversationItemProps, ClaudeLogoProps, EdenBonsaiLogo(), EdenBonsaiLogoProps, SettingsModal(), SettingsModalProps, SpeakButton(), SpeakButtonProps (+19 more)
+Cohesion: 0.07
+Nodes (53): FileExplorer(), FileExplorerProps, SettingsModal(), SettingsModalProps, FfmpegWasmResult, isFfmpegWasmSupported(), loadFfmpegWasm(), runFfmpegWasm() (+45 more)
 
 ### Community 154 - "pptxgenjs"
 Cohesion: 0.05
@@ -4213,8 +4214,8 @@ Cohesion: 0.40
 Nodes (5): 2.1 Core Iron Rule: Content Must Fill the Page, 2.2 Anti-Top-Heavy, 2.3 Grid Area Allocation Iron Rule, 2.4 ★★★ Content-Proportional Row Allocation (Anti-Overlap Iron Rule), 2. Information Density & Page Fill
 
 ### Community 791 - "A0.3 - Z-Index Layer Management"
-Cohesion: 0.14
-Nodes (21): ALLOWED_CUSTOM_HEADERS, config, extractTextFromHtml(), FetchUrlOptions, handler(), isMediaUrlOrContentType(), isLocalOrPrivateUrl(), safeFetchWithRedirects() (+13 more)
+Cohesion: 0.13
+Nodes (22): ALLOWED_CUSTOM_HEADERS, config, extractTextFromHtml(), FetchUrlOptions, handler(), isMediaUrlOrContentType(), isLocalOrPrivateUrl(), safeFetchWithRedirects() (+14 more)
 
 ### Community 792 - "Template 01: HUD Data Terminal - Ultra-Thick Vertical Anchor Line"
 Cohesion: 0.40
@@ -4729,8 +4730,8 @@ Cohesion: 0.36
 Nodes (9): config, enrichResultsWithContent(), extractTextFromHtml(), handler(), searchBing(), searchDuckDuckGoApi(), searchDuckDuckGoPost(), SearchResult (+1 more)
 
 ### Community 1006 - "load_json"
-Cohesion: 0.47
-Nodes (5): RuntimeError, load_json(), main(), merge(), Path
+Cohesion: 0.32
+Nodes (7): RuntimeError, _insert_toc_placeholders(), Insert placeholder TOC entries and heading bookmarks into XML content.      Us, load_json(), main(), merge(), Path
 
 ### Community 1007 - "inpaint.ts"
 Cohesion: 0.24
@@ -4893,7 +4894,7 @@ Cohesion: 0.13
 Nodes (14): 1. CRITICAL — Authoring New Components Correctly, 2. CRITICAL — Trust the Compiler & Drop Manual Memo, 3. HIGH — Modern Forms & Mutations (Actions), 4. HIGH — Concurrent & Visual UX, 5. MEDIUM — Effects Hygiene, 6. MEDIUM — Context & Composition, 7. Migration & Deprecations (React 19+), Agent Workflow Checklist (+6 more)
 
 ### Community 1054 - "ATTACK-CLASSES.md"
-Cohesion: 0.14
+Cohesion: 0.15
 Nodes (7): Attack Classes, Attack classes — choose and split based on Phase 1, Architecture summary and companion selection, Deterministic coverage ledger, Phase 1: Map the source and plan coverage, Prior-run input, Reconnaissance
 
 ### Community 1055 - "SKILL.md"
@@ -4985,12 +4986,12 @@ Cohesion: 0.18
 Nodes (11): Avoid assuming tools are installed, Create verifiable intermediate outputs, MCP tool references, Next steps, Package dependencies, Returns: "OK" or lists conflicts, Runtime environment, Technical notes (+3 more)
 
 ### Community 1077 - "context-compactor.ts"
-Cohesion: 0.25
-Nodes (12): SupabaseConversationRow, CompactionMarker(), CompactionMarkerProps, buildCompactionPrompt(), compactConversation(), estimateConversationTokens(), prepareMessagesForApi(), shouldCompact() (+4 more)
+Cohesion: 0.13
+Nodes (12): _generate_hex_id(), Add a single comment to comments.xml., Add a single comment to commentsExtended.xml., Add a single comment to commentsIds.xml., Add a single comment to commentsExtensible.xml., Generate XML for comment range start., Generate XML for comment range end with reference run.          Note: w:rsidR, Generate XML for comment reference run.          Note: w:rsidR is automaticall (+4 more)
 
 ### Community 1078 - "mcp-client.ts"
-Cohesion: 0.28
-Nodes (7): CLIENT_HEADERS_TO_FORWARD, config, handler(), SERVER_HEADERS_TO_FORWARD, buildOpenCutInjectorScript(), OPENCUT_DO_NOT_TRANSLATE, OPENCUT_I18N_DICTIONARY
+Cohesion: 0.15
+Nodes (14): config, conversationToRow(), getSupabaseCredentials(), handler(), rowToConversation(), config, getSupabaseCredentials(), handler() (+6 more)
 
 ### Community 1079 - "test_vlm_race_logic.mjs"
 Cohesion: 0.27
@@ -5085,7 +5086,7 @@ Cohesion: 0.22
 Nodes (8): CI and automation attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Dependency and build-input attack classes (subagent_type: `general`), Release and update attack classes (subagent_type: `general`), Supply Chain and Release Hunting, Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here), When to use this file
 
 ### Community 1102 - "Validation, Structured Output, Verification, and Reporting"
-Cohesion: 0.22
+Cohesion: 0.20
 Nodes (9): Candidate-verifier prompt, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, Phase 3: Independently validate every candidate, Phase 4: Write and validate `findings.json`, Phase 5: Verify the final records with fresh eyes, Phase 6: Produce target-neutral reports from final records, `REPORT.md` (+1 more)
 
 ### Community 1103 - "Skill authoring best practices"
@@ -5121,8 +5122,8 @@ Cohesion: 0.25
 Nodes (7): Bite-Sized Task Granularity, Execution Handoff, Overview, Plan Document Header, Remember, Task Structure, Writing Plans
 
 ### Community 1111 - "db-conversations.ts"
-Cohesion: 0.29
-Nodes (6): DownloaderPanel(), DownloadResult, HistoryItem, PickerItem, PLATFORM_ICONS, SUPPORTED_PLATFORMS
+Cohesion: 0.27
+Nodes (11): SpeakButton(), SpeakButtonProps, cachedVoices, cleanTextForSpeech(), fallbackToBrowserSpeech(), getBestPortugueseVoice(), NEURAL_VOICES, NeuralVoice (+3 more)
 
 ### Community 1112 - "stop-server.sh"
 Cohesion: 0.43
@@ -5261,28 +5262,32 @@ Cohesion: 0.50
 Nodes (4): Pattern, Reference, Skill Types, Technique
 
 ### Community 1182 - "pwa-install-button.tsx"
-Cohesion: 0.60
-Nodes (3): PWAInstallButton(), BeforeInstallPromptEvent, usePWAInstall()
+Cohesion: 0.29
+Nodes (7): config, getSupabaseCredentials(), handleKeepalive(), handler(), jsonNoStore(), KEEPALIVE_READ_PATHS, SupabaseUserStateRow
+
+### Community 1183 - "smart-prefill.ts"
+Cohesion: 0.32
+Nodes (6): selectContextualSkills(), selectContextualTools(), SmartSkillSelectionContext, SmartToolSelectionContext, MOCK_SKILLS, MOCK_TOOLS
 
 ## Knowledge Gaps
-- **10736 isolated node(s):** `config`, `config`, `config`, `modelFallbackCache`, `config` (+10731 more)
+- **10738 isolated node(s):** `config`, `config`, `config`, `modelFallbackCache`, `config` (+10733 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **129 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `dependencies` connect `dependencies` to `vite`, `package.json`, `thinking-orbs`, `@stackblitz/sdk`, `github.ts`, `document-generator.ts`, `voice-button.tsx`, `cheerio`, `Éden - Arquitetura, Motores e Tipos`, `motion`, `Éden - Frontend, Componentes e Telas`, `Éden - Backend, Servidor e Rotas Edge`, `cheerio`, `react-diff-viewer-continued`?**
+- **Why does `dependencies` connect `dependencies` to `vite`, `package.json`, `thinking-orbs`, `@stackblitz/sdk`, `document-generator.ts`, `voice-button.tsx`, `cheerio`, `Éden - Arquitetura, Motores e Tipos`, `motion`, `Éden - Frontend, Componentes e Telas`, `Éden - Backend, Servidor e Rotas Edge`, `run_pipeline`, `cheerio`, `react-diff-viewer-continued`?**
   _High betweenness centrality (0.001) - this node is a cross-community bridge._
-- **Why does `react` connect `github.ts` to `App.tsx`, `dependencies`, `settings-modal.tsx`?**
+- **Why does `react` connect `run_pipeline` to `App.tsx`, `dependencies`, `github.ts`?**
   _High betweenness centrality (0.001) - this node is a cross-community bridge._
-- **Why does `AppContent()` connect `App.tsx` to `subagent-runner.ts`, `project-context.tsx`, `github.ts`, `deployment-service.ts`, `document-generator.ts`, `preview-html.ts`, `studio-panel.tsx`, `types.ts`, `settings-modal.tsx`, `context-compactor.ts`, `db-projects.ts`, `graphify-engine.ts`, `DeckStage`, `remote-gate.ts`, `opencut-proxy.ts`, `vercel.json`?**
+- **Why does `AppContent()` connect `App.tsx` to `subagent-runner.ts`, `github.ts`, `deployment-service.ts`, `document-generator.ts`, `preview-html.ts`, `studio-panel.tsx`, `types.ts`, `settings-modal.tsx`, `graphify-engine.ts`, `db-projects.ts`, `db-conversations.ts`, `project-context.tsx`, `remote-gate.ts`, `opencut-proxy.ts`, `vercel.json`, `run_pipeline`, `smart-prefill.ts`?**
   _High betweenness centrality (0.001) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `AppContent()` (e.g. with `.prev()` and `query()`) actually correct?**
   _`AppContent()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 28 inferred relationships involving `main()` (e.g. with `org_detail()` and `org_disambiguate()`) actually correct?**
   _`main()` has 28 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `config`, `config`, `config` to the rest of the system?**
-  _10736 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _10738 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `_security.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.08852459016393442 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10909090909090909 - nodes in this community are weakly interconnected._

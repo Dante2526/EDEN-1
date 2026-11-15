@@ -2887,3 +2887,21 @@ Durante esta sessão massiva de engenharia, efetuamos uma varredura completa na 
   - `npm run build`: Bundle de produção gerado com sucesso em 5.16s e artefatos Cloudflare Pages copiados para `dist/`.
   - Grafo Graphify atualizado: `16.699 nós, 19.013 arestas, 1.183 comunidades`.
   - Code Review independente: **Aprovado (Ready to Merge: YES)**.
+
+
+## 152. Blindagem do Bot Anti-Pausa do Supabase (2026-11-14)
+
+- **Diagnóstico:** O workflow `.github/workflows/supabase-keep-alive.yml` rodava apenas 1 GET a cada 3 dias (`0 5 */3 * *`) usando chave `anon` (bloqueada por RLS em `synap_conversations`) e silenciava falhas com `|| true` + `exit 0`. Os logs do Supabase confirmaram pausa em `2026-11-09T19:12:08Z`, enquanto as execuções do GitHub Actions em `10/11` e `13/11` reportaram `success` sem atingir o banco.
+- **Correções Aplicadas:**
+  1. **Endpoint Dedicado Read+Write (`api/db-state.ts`):** Adicionado `action=keepalive` (`GET`/`POST`) via `handleKeepalive()`, que grava heartbeat na linha isolada `id='__keepalive__'` em `synap_user_state` (sem tocar em `id='default'`) e realiza leituras leves (`select=id&limit=1`) nas 3 tabelas (`synap_user_state`, `synap_conversations`, `synap_repositories`) usando `service_role` e header `Cache-Control: no-store`.
+  2. **Workflow Diário com Alerta Real (`.github/workflows/supabase-keep-alive.yml`):**
+     - Cron alterado para 4 execuções diárias (`17 2,8,14,20 * * *`).
+     - Suporta acesso direto se `SUPABASE_SERVICE_ROLE_KEY` existir nos Secrets do GitHub, com fallback automático para `https://eden-ia.pages.dev/api/db-state?action=keepalive` (e para `/api/db-state?action=get` + `/api/db-conversations?action=list&limit=1` caso retorne `404`/`405` antes do redeploy do Pages).
+     - Exige `HTTP 200` + `"ok":true` e executa `exit 1` em qualquer falha para disparar alerta do GitHub Actions.
+  3. **Testes Isolados (`src/lib/db-state-keepalive.test.ts`):** Cobertura para escrita+leitura autenticada, propagação de falha `530`/`ok:false` e preservação de `id=eq.default` em `action=get`.
+- **Evidências de Verificação:**
+  - `npx tsx --test src/lib/db-state-keepalive.test.ts`: **3/3 testes passando** (1 suíte, 227ms).
+  - `npx tsc --noEmit`: **0 erros**.
+  - `bash -n` no script extraído do `.github/workflows/supabase-keep-alive.yml`: **`0 OK`**.
+  - `npx esbuild _worker.ts --bundle ...`: **259.7kb compilado em 80ms**.
+  - Grafo Graphify atualizado (`graphify update .`): **16.705 nós, 19.022 arestas, 1.184 comunidades**.
