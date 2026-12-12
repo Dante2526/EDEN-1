@@ -3,20 +3,16 @@ import { Env, getEnv } from './env';
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const MAX_REQUESTS_PER_MINUTE = 120;
 const RATE_LIMIT_CLEANUP_INTERVAL_MS = 60_000;
+let lastCleanupAt = 0;
 
-// Cleanup periódico para evitar memory leak no edge runtime
-if (typeof setInterval === 'function') {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, entry] of rateLimitMap.entries()) {
-      if (now > entry.resetAt) {
-        rateLimitMap.delete(key);
-      }
-    }
-  }, RATE_LIMIT_CLEANUP_INTERVAL_MS).unref?.();
-}
-
-function cleanupExpiredEntries(now: number): void {
+/**
+ * Cleanup preguiçoso (lazy) de entradas expiradas do rate limit.
+ * Executa a cada request, mas só limpa de fato se passou mais de 60s desde o último cleanup.
+ * Evita setInterval no escopo global (proibido no Cloudflare Workers).
+ */
+function maybeCleanupExpiredEntries(now: number): void {
+  if (now - lastCleanupAt < RATE_LIMIT_CLEANUP_INTERVAL_MS) return;
+  lastCleanupAt = now;
   for (const [key, entry] of rateLimitMap.entries()) {
     if (now > entry.resetAt) {
       rateLimitMap.delete(key);
@@ -176,7 +172,7 @@ export async function checkRateLimit(
   }
 
   const now = Date.now();
-  cleanupExpiredEntries(now);
+  maybeCleanupExpiredEntries(now);
 
   const entry = rateLimitMap.get(ip);
   if (!entry || now > entry.resetAt) {
@@ -214,7 +210,10 @@ export async function checkAuthAndRateLimit(
   if (rateLimitResponse) return rateLimitResponse;
 
   const expectedSecret = env.SYNAP_API_SECRET?.trim();
-  const isProduction = env.NODE_ENV === 'production' || process.env.NODE_ENV === 'production';
+  // Detecta produção: NODE_ENV=production OU rodando no Cloudflare Pages/Workers (CF_PAGES, CF_WORKER)
+  const isProduction = env.NODE_ENV === 'production' 
+    || process.env.NODE_ENV === 'production'
+    || Boolean(env.CF_PAGES || env.CF_WORKER || env.CF_PAGES_BRANCH || env.CF_PAGES_COMMIT_SHA);
   
   if (!expectedSecret) {
     if (isProduction) {

@@ -190,14 +190,14 @@ export default async function handler(req: Request, envArg?: Env) {
       messages = [...sys, ...trimmed];
     }
 
-    const selectedModel = (!model || model === 'auto') ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : model;
+    let selectedModel = (!model || model === 'auto') ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : model;
     if (!ALLOWED_MODELS.includes(selectedModel)) {
       return new Response(JSON.stringify({ error: 'Modelo não autorizado.' }), {
         status: 403, headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    const usingCloudflare = isCloudflareModel(selectedModel);
+    let usingCloudflare = isCloudflareModel(selectedModel);
 
     // ====== VALIDAÇÃO DE CREDENCIAIS POR PROVEDOR ======
     let apiKey: string | undefined;
@@ -490,8 +490,23 @@ export default async function handler(req: Request, envArg?: Env) {
 
           // Auto-retry para Rate Limit (429) ou erro temporário de gateway (502/503/504)
           if ((res.status === 429 || res.status >= 502) && !req.signal?.aborted) {
+            // Lê header Retry-After (segundos ou data HTTP)
+            const retryAfterHeader = res.headers.get('Retry-After');
+            let retryDelayMs = 1500; // fallback padrão
+            if (retryAfterHeader) {
+              const retryAfterSec = parseInt(retryAfterHeader, 10);
+              if (!isNaN(retryAfterSec)) {
+                retryDelayMs = Math.min(retryAfterSec * 1000, 60000); // max 60s
+              } else {
+                // Formato data HTTP
+                const retryDate = new Date(retryAfterHeader).getTime();
+                if (!isNaN(retryDate)) {
+                  retryDelayMs = Math.min(Math.max(retryDate - Date.now(), 0), 60000);
+                }
+              }
+            }
             await res.body?.cancel().catch(() => {});
-            await new Promise((r) => setTimeout(r, 1500));
+            await new Promise((r) => setTimeout(r, retryDelayMs));
             res = await fetchWithTimeout(payload, 45000);
           }
 
@@ -581,10 +596,33 @@ export default async function handler(req: Request, envArg?: Env) {
             } else if (usingCloudflare && errText && errText.includes('not available on the Workers Free plan')) {
               errMsg = `Este modelo (@cf) exige Workers Paid plan ($5/mês). Detalhe: ${errMsg}`;
             } else if (res.status === 429) {
-              errMsg = 'Limite de requisições atingido (Rate Limit). Aguarde alguns segundos.';
+              // Fallback automático para próximo modelo na lista
+              const currentIndex = ALLOWED_MODELS.indexOf(selectedModel);
+              if (currentIndex !== -1 && currentIndex < ALLOWED_MODELS.length - 1) {
+                const nextModel = ALLOWED_MODELS[currentIndex + 1];
+                console.log(`[chat] Rate limit 429 no modelo ${selectedModel}, tentando fallback para ${nextModel}`);
+                // Atualiza o modelo selecionado e recria payload
+                selectedModel = nextModel;
+                usingCloudflare = isCloudflareModel(selectedModel);
+                payload = usingCloudflare
+                  ? createCloudflarePayload(false, false)
+                  : createNvidiaPayload(false, true, false);
+                // Tenta novamente com o novo modelo
+                res = await fetchWithTimeout(payload, 45000);
+                if (res.ok && res.body) {
+                  // Sucesso com fallback - continua para o streaming
+                } else {
+                  // Falhou também - envia erro original
+                  errMsg = 'Limite de requisições atingido (Rate Limit). Aguarde alguns segundos.';
+                  sendErrorAndClose(errMsg);
+                  return;
+                }
+              } else {
+                errMsg = 'Limite de requisições atingido (Rate Limit). Aguarde alguns segundos.';
+                sendErrorAndClose(errMsg);
+                return;
+              }
             }
-            sendErrorAndClose(errMsg);
-            return;
           }
 
           // Notifica imediatamente o frontend que o handshake HTTP 200 com a GPU da NVIDIA foi concluído!
@@ -592,6 +630,10 @@ export default async function handler(req: Request, envArg?: Env) {
 
           // ====== PIPE DOS DADOS REAIS ======
           // Se for Cloudflare, interceptamos o stream para separar <think> do content.
+          if (!res.body) {
+            sendErrorAndClose("Resposta sem corpo (stream vazio).");
+            return;
+          }
           const reader = res.body.getReader();
           let idleTimer: ReturnType<typeof setTimeout> | null = null;
           wasIdleTimeout = false;

@@ -42,6 +42,12 @@ export interface Env {
 
   // ====== Ambiente ======
   NODE_ENV?: string;
+
+  // ====== Cloudflare Pages environment variables ======
+  CF_PAGES?: string;
+  CF_WORKER?: string;
+  CF_PAGES_BRANCH?: string;
+  CF_PAGES_COMMIT_SHA?: string;
 }
 
 export function getEnv(envArg?: Env): Env {
