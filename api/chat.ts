@@ -5,10 +5,41 @@ export const config = {
   runtime: 'edge',
 };
 
+// Mutex simples para evitar race condition no modelFallbackCache (edge runtime)
+class SimpleMutex {
+  private queue: Array<() => Promise<void>> = [];
+  private locked = false;
+
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const next = async () => {
+        this.locked = true;
+        try {
+          const result = await fn();
+          resolve(result);
+        } catch (e) {
+          reject(e);
+        } finally {
+          this.locked = false;
+          this.queue.shift();
+          if (this.queue.length > 0) {
+            await this.queue[0]();
+          }
+        }
+      };
+      this.queue.push(next);
+      if (this.queue.length === 1) {
+        next();
+      }
+    });
+  }
+}
+
 const modelFallbackCache = new Map<
   string,
   { noReasoning?: boolean; noTools?: boolean; safeTokens?: boolean }
 >();
+const modelFallbackMutex = new SimpleMutex();
 
 function maxTokensFor(effort: string): number {
   // Aumentado pra permitir respostas mais longas quando IA tá em modo agentic
@@ -280,7 +311,7 @@ export default async function handler(req: Request, envArg?: Env) {
 
     // Modelos que suportam tools (centralizados em TOOL_MODELS):
     const modelSupportsTools = isToolCapableModel(selectedModel);
-    const cachedModelFlags = modelFallbackCache.get(selectedModel) || {};
+    const cachedModelFlags = await modelFallbackMutex.run<{ noReasoning?: boolean; noTools?: boolean; safeTokens?: boolean }>(async () => modelFallbackCache.get(selectedModel) || {});
 
     // ====== BUILDER DE PAYLOAD — NUVEM (NVIDIA) ======
     const createNvidiaPayload = (
@@ -468,37 +499,57 @@ export default async function handler(req: Request, envArg?: Env) {
           if (usingCloudflare) {
             // Fallback 1: Se Cloudflare der 400/422 com tools -> tenta sem tools
             if (!res.ok && (res.status === 400 || res.status === 422) && payload.tools) {
-              await res.body?.cancel().catch(() => {});
-              modelFallbackCache.set(selectedModel, { ...cachedModelFlags, noTools: true });
+              try {
+                await res.body?.cancel();
+              } catch (e) {
+                console.error('[chat] Erro ao cancelar stream:', e);
+              }
+              await modelFallbackMutex.run(async () => { modelFallbackCache.set(selectedModel, { ...cachedModelFlags, noTools: true }); });
               payload = createCloudflarePayload(false, false);
               res = await fetchWithTimeout(payload, 35000);
             }
             // Fallback 2: Se Cloudflare der 400/422 por excesso de max_tokens -> reduz para 4096
             if (!res.ok && (res.status === 400 || res.status === 422) && payload.max_tokens > 4096) {
-              await res.body?.cancel().catch(() => {});
-              modelFallbackCache.set(selectedModel, { ...modelFallbackCache.get(selectedModel), noTools: true, safeTokens: true });
+              try {
+                await res.body?.cancel();
+              } catch (e) {
+                console.error('[chat] Erro ao cancelar stream:', e);
+              }
+              await modelFallbackMutex.run(async () => { modelFallbackCache.set(selectedModel, { ...cachedModelFlags, noTools: true, safeTokens: true }); });
               payload = createCloudflarePayload(false, true);
               res = await fetchWithTimeout(payload, 35000);
             }
           } else {
             // Fallback 1: 400/422 com reasoning_effort/chat_template_kwargs -> tenta sem reasoning_effort e memoriza
             if (!res.ok && (res.status === 400 || res.status === 422) && (payload.reasoning_effort || payload.chat_template_kwargs)) {
-              await res.body?.cancel().catch(() => {});
-              modelFallbackCache.set(selectedModel, { ...cachedModelFlags, noReasoning: true });
+              try {
+                await res.body?.cancel();
+              } catch (e) {
+                console.error('[chat] Erro ao cancelar stream:', e);
+              }
+              await modelFallbackMutex.run(async () => { modelFallbackCache.set(selectedModel, { ...cachedModelFlags, noReasoning: true }); });
               payload = createNvidiaPayload(false, !cachedModelFlags.noTools, Boolean(cachedModelFlags.safeTokens));
               res = await fetchWithTimeout(payload, 35000);
             }
             // Fallback 2: 400/422 com tools -> tenta sem tools e memoriza
             if (!res.ok && (res.status === 400 || res.status === 422) && payload.tools) {
-              await res.body?.cancel().catch(() => {});
-              modelFallbackCache.set(selectedModel, { ...modelFallbackCache.get(selectedModel), noReasoning: true, noTools: true });
+              try {
+                await res.body?.cancel();
+              } catch (e) {
+                console.error('[chat] Erro ao cancelar stream:', e);
+              }
+              await modelFallbackMutex.run(async () => { modelFallbackCache.set(selectedModel, { ...cachedModelFlags, noReasoning: true, noTools: true }); });
               payload = createNvidiaPayload(false, false, Boolean(cachedModelFlags.safeTokens));
               res = await fetchWithTimeout(payload, 35000);
             }
             // Fallback 3: 400/422 por excesso de max_tokens -> reduz para 4096 e memoriza
             if (!res.ok && (res.status === 400 || res.status === 422) && payload.max_tokens > 4096) {
-              await res.body?.cancel().catch(() => {});
-              modelFallbackCache.set(selectedModel, { noReasoning: true, noTools: true, safeTokens: true });
+              try {
+                await res.body?.cancel();
+              } catch (e) {
+                console.error('[chat] Erro ao cancelar stream:', e);
+              }
+              await modelFallbackMutex.run(async () => { modelFallbackCache.set(selectedModel, { noReasoning: true, noTools: true, safeTokens: true }); });
               payload = createNvidiaPayload(false, false, true);
               res = await fetchWithTimeout(payload, 35000);
             }

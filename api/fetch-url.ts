@@ -8,6 +8,54 @@ import {
 } from '../src/lib/media-probe';
 import { buildHeadlessRenderUrl } from '../src/lib/remote-gate';
 
+const MAX_TEXT_CHARS = 15000;
+const MAX_RAW_CHARS = 50000;
+
+/**
+ * TransformStream que limita o número de caracteres decodificados do stream.
+ * Evita carregar respostas grandes inteiras na memória (OOM protection).
+ */
+function createTruncatingTransform(maxChars: number): TransformStream<Uint8Array, string> & { truncated: { current: boolean } } {
+  let charCount = 0;
+  const decoder = new TextDecoder();
+  const truncated = { current: false };
+
+  const transform = new TransformStream<Uint8Array, string>({
+    transform(chunk, controller) {
+      if (charCount >= maxChars) {
+        truncated.current = true;
+        return; // descarta chunks extras
+      }
+      const text = decoder.decode(chunk, { stream: true });
+      const remaining = maxChars - charCount;
+      if (text.length <= remaining) {
+        charCount += text.length;
+        controller.enqueue(text);
+      } else {
+        charCount = maxChars;
+        truncated.current = true;
+        controller.enqueue(text.slice(0, remaining));
+      }
+    },
+    flush(controller) {
+      try {
+        const finalText = decoder.decode();
+        if (finalText && charCount < maxChars) {
+          const remaining = maxChars - charCount;
+          controller.enqueue(finalText.slice(0, remaining));
+          if (finalText.length > remaining) {
+            truncated.current = true;
+          }
+        }
+      } catch {
+        // ignore decode errors on flush
+      }
+    },
+  });
+
+  return Object.assign(transform, { truncated });
+}
+
 export const config = {
   runtime: 'edge',
 };
@@ -417,14 +465,23 @@ export default async function handler(req: Request, envArg?: Env): Promise<Respo
       );
     }
 
-    const html = await response.text();
-    const embedsAndStreams = extractEmbedsAndStreamsFromHtml(html, finalUrl);
+    // Stream + truncate on-the-fly para evitar OOM em respostas grandes
+    const transform = createTruncatingTransform(rawMode ? MAX_RAW_CHARS : MAX_TEXT_CHARS);
+    const reader = response.body?.pipeThrough(transform).getReader();
+    let fullText = '';
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) fullText += value;
+      }
+    }
+    const truncated = transform.truncated.current;
+
+    const embedsAndStreams = extractEmbedsAndStreamsFromHtml(fullText, finalUrl);
 
     if (rawMode) {
-      const maxRawChars = 50000;
-      const truncated = html.length > maxRawChars;
-      const rawContent = truncated ? html.substring(0, maxRawChars) : html;
-      const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const titleMatch = fullText.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const title = titleMatch ? titleMatch[1].trim() : finalUrl;
 
       return new Response(
@@ -436,18 +493,18 @@ export default async function handler(req: Request, envArg?: Env): Promise<Respo
           ttfbMs,
           headers: responseHeaders,
           title,
-          content: rawContent,
-          rawHtml: rawContent,
+          content: fullText,
+          rawHtml: fullText,
           iframes: embedsAndStreams.iframes,
           mediaUrls: embedsAndStreams.mediaUrls,
-          length: rawContent.length,
+          length: fullText.length,
           truncated,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    const extracted = extractTextFromHtml(html);
+    const extracted = extractTextFromHtml(fullText);
 
     return new Response(
       JSON.stringify({
@@ -462,7 +519,7 @@ export default async function handler(req: Request, envArg?: Env): Promise<Respo
         iframes: embedsAndStreams.iframes,
         mediaUrls: embedsAndStreams.mediaUrls,
         length: extracted.length,
-        truncated: extracted.truncated,
+        truncated: extracted.truncated || truncated,
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );

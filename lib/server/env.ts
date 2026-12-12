@@ -39,6 +39,9 @@ export interface Env {
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+
+  // ====== Ambiente ======
+  NODE_ENV?: string;
 }
 
 export function getEnv(envArg?: Env): Env {

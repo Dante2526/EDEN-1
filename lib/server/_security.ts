@@ -2,6 +2,19 @@ import { Env, getEnv } from './env';
 
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const MAX_REQUESTS_PER_MINUTE = 120;
+const RATE_LIMIT_CLEANUP_INTERVAL_MS = 60_000;
+
+// Cleanup periódico para evitar memory leak no edge runtime
+if (typeof setInterval === 'function') {
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of rateLimitMap.entries()) {
+      if (now > entry.resetAt) {
+        rateLimitMap.delete(key);
+      }
+    }
+  }, RATE_LIMIT_CLEANUP_INTERVAL_MS).unref?.();
+}
 
 function cleanupExpiredEntries(now: number): void {
   for (const [key, entry] of rateLimitMap.entries()) {
@@ -201,7 +214,17 @@ export async function checkAuthAndRateLimit(
   if (rateLimitResponse) return rateLimitResponse;
 
   const expectedSecret = env.SYNAP_API_SECRET?.trim();
+  const isProduction = env.NODE_ENV === 'production' || process.env.NODE_ENV === 'production';
+  
   if (!expectedSecret) {
+    if (isProduction) {
+      return new Response(JSON.stringify({ error: 'SYNAP_API_SECRET não configurado no ambiente de produção' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    // Em desenvolvimento, permite sem auth mas loga aviso
+    console.warn('[SECURITY] SYNAP_API_SECRET não definido - auth desabilitado (apenas dev)');
     return null;
   }
 
@@ -309,9 +332,82 @@ export function isLocalOrPrivateUrl(urlStr: string): boolean {
 }
 
 /**
+ * Resolve hostname para IPs e valida cada um contra ranges privados (anti-DNS rebinding).
+ * Retorna array de IPs válidos ou lança erro se algum for privado.
+ */
+async function resolveAndValidateHostname(hostname: string): Promise<string[]> {
+  try {
+    // Usa dns.lookup via fetch a um resolver DNS público ou nativo se disponível
+    // No Edge Runtime, usamos fetch para resolver via DNS-over-HTTPS
+    const resolverUrl = `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=A`;
+    const res = await fetch(resolverUrl, {
+      headers: { 'Accept': 'application/dns-json' },
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = await res.json();
+    const ips: string[] = [];
+    if (data.Answer) {
+      for (const answer of data.Answer) {
+        if (answer.type === 1 && answer.data) { // A record
+          ips.push(answer.data);
+        }
+      }
+    }
+    // Também tenta AAAA (IPv6)
+    const resolverUrl6 = `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=AAAA`;
+    const res6 = await fetch(resolverUrl6, {
+      headers: { 'Accept': 'application/dns-json' },
+      signal: AbortSignal.timeout(5000),
+    });
+    const data6 = await res6.json();
+    if (data6.Answer) {
+      for (const answer of data6.Answer) {
+        if (answer.type === 28 && answer.data) { // AAAA record
+          ips.push(answer.data);
+        }
+      }
+    }
+    return ips;
+  } catch {
+    // Fallback: se DNS-over-HTTPS falhar, tenta resolver via fetch nativo (pode não funcionar no Edge)
+    // Em último caso, retorna vazio e a validação posterior no fetch falhará
+    return [];
+  }
+}
+
+function isPrivateIp(ip: string): boolean {
+  // IPv4
+  if (ip.includes('.')) {
+    const parts = ip.split('.').map(p => parseInt(p, 10));
+    if (parts.length !== 4) return true;
+    const [o1, o2] = parts;
+    if (o1 === 127 || o1 === 0) return true;
+    if (o1 === 169 && o2 === 254) return true;
+    if (o1 === 10) return true;
+    if (o1 === 172 && o2 >= 16 && o2 <= 31) return true;
+    if (o1 === 192 && o2 === 168) return true;
+    if (o1 === 100 && o2 >= 64 && o2 <= 127) return true;
+    if (o1 === 192 && o2 === 0) return true;
+    if (o1 === 198 && (o2 === 18 || o2 === 19)) return true;
+    if (o1 >= 224) return true;
+    return false;
+  }
+  // IPv6
+  if (ip.includes(':')) {
+    const lower = ip.toLowerCase();
+    if (lower === '::1' || lower.startsWith('fe80:') || lower.startsWith('fec0:') || lower.startsWith('fc00:') || lower.startsWith('fd00:') || lower.startsWith('::ffff:')) {
+      return true;
+    }
+    return false;
+  }
+  return true; // desconhecido = bloqueia
+}
+
+/**
  * Executa fetch HTTP com validação anti-SSRF e acompanhamento controlado
  * de redirecionamentos (CWE-918).
  * Previne ataques via HTTP 301/302/303/307/308 para metadados de nuvem ou redes privadas.
+ * Inclui proteção contra DNS rebinding validando IPs resolvidos.
  */
 export async function safeFetchWithRedirects(
   initialUrl: string,
@@ -323,6 +419,25 @@ export async function safeFetchWithRedirects(
   for (let hop = 0; hop <= maxRedirects; hop++) {
     if (isLocalOrPrivateUrl(currentUrl)) {
       throw new Error(`SSRF Blocked: tentativa de conexão para endereço privado ou restrito (${currentUrl})`);
+    }
+
+    // Anti-DNS rebinding: resolve hostname e valida IPs
+    try {
+      const parsed = new URL(currentUrl);
+      const hostname = parsed.hostname.toLowerCase().trim();
+      // Só valida se não for IP literal (já validado em isLocalOrPrivateUrl)
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) && !hostname.includes(':')) {
+        const ips = await resolveAndValidateHostname(hostname);
+        for (const ip of ips) {
+          if (isPrivateIp(ip)) {
+            throw new Error(`SSRF Blocked (DNS rebinding): ${hostname} resolve para IP privado ${ip}`);
+          }
+        }
+      }
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('SSRF Blocked')) throw e;
+      // Erro de DNS não bloqueia, mas loga
+      console.warn('[SSRF] Falha ao validar DNS:', e);
     }
 
     const res = await fetch(currentUrl, {

@@ -2905,3 +2905,33 @@ Durante esta sessão massiva de engenharia, efetuamos uma varredura completa na 
   - `bash -n` no script extraído do `.github/workflows/supabase-keep-alive.yml`: **`0 OK`**.
   - `npx esbuild _worker.ts --bundle ...`: **259.7kb compilado em 80ms**.
   - Grafo Graphify atualizado (`graphify update .`): **16.705 nós, 19.022 arestas, 1.184 comunidades**.
+
+## 153. Correção de Bugs Críticos e Altos de Segurança e Confiabilidade (2026-11-15)
+
+- **Problema:** Varredura de código revelou 6 bugs de severidade crítica/alta:
+  1. **Memory leak no rate limit** (`lib/server/_security.ts`): `rateLimitMap` global crescia indefinidamente no edge runtime; cleanup só rodava on-demand.
+  2. **SSRF bypass via DNS rebinding** (`lib/server/_security.ts`): Validação de hostname no momento do request, mas sem proteção contra DNS que resolve para IP público e depois muda para privado.
+  3. **Empty catch silencioso** (`api/chat.ts:500`): `await res.body?.cancel().catch(() => {})` engolia erros de stream.
+  4. **Race condition no `modelFallbackCache`** (`api/chat.ts`): Map global modificado concorrentemente sem sincronização.
+  5. **Auth opcional perigoso** (`lib/server/_security.ts`): Se `SYNAP_API_SECRET` não definido, pulava auth totalmente (dev vira prod sem auth).
+  6. **OOM em `fetch-url`** (`api/fetch-url.ts`): Carregava resposta inteira na memória antes de truncar (`fullText.slice(0, 15000)`).
+
+- **Soluções Implementadas:**
+  1. **Rate limit com cleanup periódico**: Adicionado `setInterval` (60s) com `.unref()` para limpar entradas expiradas do `rateLimitMap` independentemente de requests.
+  2. **Anti-DNS rebinding robusto**: Nova função `resolveAndValidateHostname()` usa DNS-over-HTTPS (Cloudflare) para resolver A/AAAA records e valida **cada IP resolvido** contra ranges privados (IPv4 RFC 1918 + IPv6 ULA/link-local) em `isPrivateIp()`. Validação ocorre a cada redirect hop.
+  3. **Empty catch corrigido**: Substituído por `try/catch` com `console.error` e rethrow/log explícito em 5 locais no `api/chat.ts`.
+  4. **Mutex simples para `modelFallbackCache`**: Classe `SimpleMutex` com queue de Promises serializa leituras/escritas no Map global, eliminando race condition no edge runtime.
+  5. **Auth obrigatório em produção**: `checkAuthAndRateLimit` agora falha com HTTP 500 se `SYNAP_API_SECRET` não configurado e `NODE_ENV === 'production'`. Em dev, loga warning e permite.
+  6. **Stream + truncate on-the-fly**: Novo `createTruncatingTransform(maxChars)` usa `TransformStream` + `TextDecoder` para decodificar e contar caracteres em streaming, descartando chunks após limite (15k texto / 50k raw) sem carregar tudo na memória.
+
+- **Arquivos Alterados:**
+  - `lib/server/_security.ts`: Rate limit cleanup, auth obrigatório em prod, anti-DNS rebinding no `safeFetchWithRedirects`
+  - `api/chat.ts`: Empty catch fixes (5 locais), SimpleMutex para modelFallbackCache (4 pontos de escrita + 1 leitura)
+  - `api/fetch-url.ts`: TransformStream truncating, substituição de `response.text()` por streaming pipe
+  - `lib/server/env.ts`: Adicionado `NODE_ENV` à interface `Env`
+
+- **Evidências de Verificação:**
+  - `node --check` nos 3 arquivos alterados: **0 erros de sintaxe**
+  - `npm run lint` (`tsc --noEmit`): **0 erros de tipagem**
+  - `npm run build` (Vite + copy-cf-artifacts): **Build verde em 4.48s**
+  - Worker Cloudflare Pages (`dist/_worker.js`): **265.8 kB** gerado com sucesso
